@@ -16,6 +16,7 @@ class MusclePickerMap extends StatefulWidget {
   final bool? isEditing;
   final Set<Muscle>? initialSelectedMuscles;
   final List<String>? initialSelectedGroups;
+  final List<Color>? colorGroups;
 
   const MusclePickerMap({
     Key? key,
@@ -29,7 +30,8 @@ class MusclePickerMap extends StatefulWidget {
     this.actAsToggle,
     this.isEditing = false,
     this.initialSelectedMuscles,
-    this.initialSelectedGroups
+    this.initialSelectedGroups,
+    this.colorGroups,
   }) : super(key: key);
 
   @override
@@ -39,6 +41,7 @@ class MusclePickerMap extends StatefulWidget {
 class MusclePickerMapState extends State<MusclePickerMap> {
   final List<Muscle> _muscleList = [];
   final Set<Muscle> selectedMuscles = {};
+  final Map<String, Color> colorsByMuscleId = {};
 
   final _sizeController = SizeController.instance;
   Size? mapSize;
@@ -58,6 +61,7 @@ class MusclePickerMapState extends State<MusclePickerMap> {
       _muscleList.addAll(list);
       mapSize = _sizeController.mapSize;
       _initializeSelectedMuscles();
+      _assignColorsToGroups();     
     });
   }
 
@@ -65,11 +69,35 @@ class MusclePickerMapState extends State<MusclePickerMap> {
     if (widget.initialSelectedMuscles != null) {
       selectedMuscles.addAll(widget.initialSelectedMuscles!);
     } else if (widget.initialSelectedGroups != null && widget.initialSelectedGroups!.isNotEmpty) {
-      final groupMuscles = Parser.instance.getMusclesByGroups(widget.initialSelectedGroups!, _muscleList);
+      final groupMuscles = Parser.instance.getMusclesByGroups(
+        widget.initialSelectedGroups!,
+        _muscleList,
+      );
       selectedMuscles.addAll(groupMuscles);
     }
     widget.onChanged.call(selectedMuscles);
   }
+
+void _assignColorsToGroups() {
+  if (widget.initialSelectedGroups == null || widget.colorGroups == null) return;
+
+  for (int i = 0; i < widget.initialSelectedGroups!.length; i++) {
+    final groupName = widget.initialSelectedGroups![i];
+    final Color groupColor =
+        (i < widget.colorGroups!.length)
+            ? widget.colorGroups![i]
+            : (widget.selectedColor ?? Colors.blueAccent);
+
+    final musclesInGroup = Parser.instance.getMusclesByGroups(
+      [groupName],
+      _muscleList,
+    );
+    for (final m in musclesInGroup) {
+      colorsByMuscleId[m.id] = groupColor;
+    }
+  }
+}
+
 
   void clearSelect() {
     setState(() {
@@ -91,10 +119,9 @@ class MusclePickerMapState extends State<MusclePickerMap> {
     final bool isSelectable = muscle.id != 'human_body' && !widget.isEditing!;
 
     return GestureDetector(
-      behavior: HitTestBehavior.deferToChild,
-      onTap: () => {
+      onTap: () {
         if (isSelectable) {
-          (widget.actAsToggle ?? false) ? _toggleButton(muscle) : _useButton(muscle)
+          (widget.actAsToggle ?? false) ? _toggleButton(muscle) : _useButton(muscle);
         }
       },
       child: CustomPaint(
@@ -102,8 +129,8 @@ class MusclePickerMapState extends State<MusclePickerMap> {
         foregroundPainter: MusclePainter(
           muscle: muscle,
           selectedMuscles: selectedMuscles,
-          dotColor: widget.dotColor,
-          selectedColor: widget.selectedColor,
+          colorsByMuscleId: colorsByMuscleId,  // 🔥 NUEVO
+          fallbackSelectedColor: widget.selectedColor,
           strokeColor: widget.strokeColor,
         ),
         child: Container(
@@ -113,7 +140,6 @@ class MusclePickerMapState extends State<MusclePickerMap> {
             maxWidth: mapSize?.width ?? 0,
             maxHeight: mapSize?.height ?? 0,
           ),
-          alignment: Alignment.center,
         ),
       ),
     );
@@ -122,7 +148,7 @@ class MusclePickerMapState extends State<MusclePickerMap> {
   void _toggleButton(Muscle muscle) {
     setState(() {
       final group = Parser.muscleGroups.entries.firstWhere(
-            (entry) => entry.value.contains(muscle.id),
+        (entry) => entry.value.contains(muscle.id),
         orElse: () => const MapEntry('', []),
       );
 
@@ -147,7 +173,7 @@ class MusclePickerMapState extends State<MusclePickerMap> {
   void _useButton(Muscle muscle) {
     setState(() {
       final group = Parser.muscleGroups.entries.firstWhere(
-            (entry) => entry.value.contains(muscle.id),
+          (entry) => entry.value.contains(muscle.id),
         orElse: () => const MapEntry('', []),
       );
 

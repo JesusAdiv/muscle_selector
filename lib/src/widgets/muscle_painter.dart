@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:muscle_selector/muscle_selector.dart';
 import 'package:muscle_selector/src/size_controller.dart';
-
+import 'package:muscle_selector/src/parser.dart';
 class MusclePainter extends CustomPainter {
   final Muscle muscle;
   final Set<Muscle> selectedMuscles;
   final Color? strokeColor;
-  final Color? selectedColor;
-  final Color? dotColor;
+  final Map<String, Color>? colorsByMuscleId;
+  final Map<String, Color>? groupColors;
+  final Color? fallbackSelectedColor;
 
   final sizeController = SizeController.instance;
 
@@ -16,36 +17,52 @@ class MusclePainter extends CustomPainter {
   MusclePainter({
     required this.muscle,
     required this.selectedMuscles,
-    this.selectedColor,
+    this.colorsByMuscleId,
+    this.groupColors,
+    this.fallbackSelectedColor,
     this.strokeColor,
-    this.dotColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final pen = Paint()
-      ..color = strokeColor ?? Colors.white60
+      ..color = strokeColor ?? Colors.black
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
-
-    final selectedPen = Paint()
-      ..color = selectedColor ?? Colors.blue
-      ..strokeWidth = 1.0
-      ..style = PaintingStyle.fill;
 
     _scale = sizeController.calculateScale(size);
     canvas.scale(_scale);
 
-    if (selectedMuscles.any((selected) => selected.id == muscle.id)) {
-      canvas.drawPath(muscle.path, selectedPen);
+    final bool isSelected =
+        selectedMuscles.any((selected) => selected.id == muscle.id);
+
+    if (isSelected) {
+      Color? fillColor = colorsByMuscleId?[muscle.id];
+      if (fillColor == null && groupColors != null) {
+        final group = Parser.muscleGroups.entries.firstWhere(
+          (entry) => entry.value.contains(muscle.id),
+          orElse: () => const MapEntry('', []),
+        );
+
+        if (group.key.isNotEmpty &&
+            groupColors!.containsKey(group.key)) {
+          fillColor = groupColors![group.key]!;
+        }
+      }
+      fillColor ??= fallbackSelectedColor ?? Colors.blueAccent;
+
+      final paintFill = Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill;
+
+      canvas.drawPath(muscle.path, paintFill);
     }
 
     canvas.drawPath(muscle.path, pen);
   }
 
   @override
-  bool shouldRepaint(CustomPainter oldDelegate) => true;
-
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
   @override
   bool hitTest(Offset position) {
     double inverseScale = sizeController.inverseOfScale(_scale);

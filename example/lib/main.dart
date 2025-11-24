@@ -60,6 +60,7 @@ class _HomeViewState extends State<HomeView> {
                   map: Maps.BODY,
                   isEditing: false,
                   initialSelectedGroups: const ['chest', 'glutes', 'neck', 'lower_back'],
+                  colorGroups: const [Colors.pink,Colors.blue,Colors.green],
                   onChanged: (muscles) {
                     setState(() {
                       selectedMuscles = muscles;
